@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Accelerometer Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #10151c;
+      --panel: #182230;
+      --panel-2: #1f2c3d;
+      --ink: #e7edf5;
+      --muted: #a7b5c8;
+      --accent: #6cd4ff;
+      --x: #57b3ff;
+      --y: #6ad08a;
+      --z: #ff9161;
+      --m: #f6d55c;
+      --border: #2d3f57;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 15%, #183353 0%, transparent 35%),
+        radial-gradient(circle at 85% 10%, #2b2c5a 0%, transparent 30%),
+        radial-gradient(circle at 50% 120%, #20383c 0%, transparent 40%),
+        var(--bg);
+      padding: 24px;
+    }
+
+    .shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(1.2rem, 2vw, 1.7rem);
+      letter-spacing: 0.02em;
+    }
+
+    .sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .controls {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .control {
+      background: rgba(16, 22, 31, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      grid-column: span 6;
+    }
+
+    .control label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .control input[type="range"],
+    .control select {
+      width: 100%;
+    }
+
+    .control select {
+      background: #0f1722;
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+    }
+
+    .toggles {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .status {
+      margin-top: 12px;
+      color: var(--accent);
+      font-size: 0.92rem;
+      min-height: 1.1em;
+    }
+
+    .chart-wrap {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: rgba(10, 15, 24, 0.5);
+      padding: 10px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 460px;
+    }
+
+    .stats {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: rgba(9, 14, 21, 0.7);
+      padding: 10px;
+    }
+
+    .card .k {
+      display: block;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .card .v {
+      display: block;
+      margin-top: 4px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    @media (max-width: 900px) {
+      .control {
+        grid-column: span 12;
+      }
+
+      .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      canvas {
+        height: 360px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <h1>Accelerometer Interactive Dashboard</h1>
+    <p class="sub">Raw and smoothed signals with adjustable moving-average window and axis selection.</p>
+
+    <section class="controls">
+      <div class="control">
+        <label for="windowSlider">Smoothing Window: <span id="windowValue">25</span></label>
+        <input id="windowSlider" type="range" min="1" max="100" step="1" value="25" />
+        <div class="toggles">
+          <label><input id="showRaw" type="checkbox" checked /> Show raw</label>
+          <label><input id="showSmooth" type="checkbox" checked /> Show smoothed</label>
+        </div>
+      </div>
+
+      <div class="control">
+        <label for="viewSelect">Signal View</label>
+        <select id="viewSelect">
+          <option value="all">All axes</option>
+          <option value="accel_x">X only</option>
+          <option value="accel_y">Y only</option>
+          <option value="accel_z">Z only</option>
+          <option value="magnitude">Magnitude</option>
+        </select>
+      </div>
+    </section>
+
+    <div class="status" id="status">Loading accelerometer_raw.csv...</div>
+
+    <div class="chart-wrap">
+      <canvas id="chartCanvas"></canvas>
+    </div>
+
+    <section class="stats">
+      <div class="card"><span class="k">Visible Mean</span><span class="v" id="meanOut">-</span></div>
+      <div class="card"><span class="k">Visible Std</span><span class="v" id="stdOut">-</span></div>
+      <div class="card"><span class="k">Visible Min</span><span class="v" id="minOut">-</span></div>
+      <div class="card"><span class="k">Visible Max</span><span class="v" id="maxOut">-</span></div>
+    </section>
+  </main>
+
+  <script>
+    const AXIS_COLORS = {
+      accel_x: "#57b3ff",
+      accel_y: "#6ad08a",
+      accel_z: "#ff9161",
+      magnitude: "#f6d55c"
+    };
+
+    const AXIS_LABELS = {
+      accel_x: "accel_x",
+      accel_y: "accel_y",
+      accel_z: "accel_z",
+      magnitude: "magnitude"
+    };
+
+    const state = {
+      rows: [],
+      chart: null,
+      windowSize: 25,
+      viewMode: "all",
+      showRaw: true,
+      showSmooth: true
+    };
+
+    const sliderEl = document.getElementById("windowSlider");
+    const valueEl = document.getElementById("windowValue");
+    const viewEl = document.getElementById("viewSelect");
+    const statusEl = document.getElementById("status");
+    const showRawEl = document.getElementById("showRaw");
+    const showSmoothEl = document.getElementById("showSmooth");
+
+    const meanOut = document.getElementById("meanOut");
+    const stdOut = document.getElementById("stdOut");
+    const minOut = document.getElementById("minOut");
+    const maxOut = document.getElementById("maxOut");
+
+    function hexToRgba(hex, alpha) {
+      const clean = hex.replace("#", "");
+      const bigint = parseInt(clean, 16);
+      const r = (bigint >> 16) & 255;
+      const g = (bigint >> 8) & 255;
+      const b = bigint & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function centeredMovingAverage(values, windowSize) {
+      const out = new Array(values.length).fill(0);
+      const left = Math.floor((windowSize - 1) / 2);
+      const right = Math.ceil((windowSize - 1) / 2);
+
+      for (let i = 0; i < values.length; i += 1) {
+        const start = Math.max(0, i - left);
+        const end = Math.min(values.length - 1, i + right);
+        let sum = 0;
+        let count = 0;
+
+        for (let j = start; j <= end; j += 1) {
+          sum += values[j];
+          count += 1;
+        }
+
+        out[i] = sum / count;
+      }
+
+      return out;
+    }
+
+    function selectedSeriesNames() {
+      if (state.viewMode === "all") {
+        return ["accel_x", "accel_y", "accel_z"];
+      }
+      return [state.viewMode];
+    }
+
+    function seriesValues(name) {
+      if (name === "magnitude") {
+        return state.rows.map((r) => Math.sqrt((r.accel_x ** 2) + (r.accel_y ** 2) + (r.accel_z ** 2)));
+      }
+      return state.rows.map((r) => r[name]);
+    }
+
+    function buildDatasets() {
+      const datasets = [];
+      const names = selectedSeriesNames();
+
+      names.forEach((name) => {
+        const color = AXIS_COLORS[name];
+        const label = AXIS_LABELS[name];
+        const raw = seriesValues(name);
+        const smooth = centeredMovingAverage(raw, state.windowSize);
+
+        if (state.showRaw) {
+          datasets.push({
+            label: `${label} raw`,
+            data: raw.map((y, i) => ({ x: state.rows[i].t, y })),
+            borderColor: hexToRgba(color, 0.3),
+            borderWidth: 1,
+            pointRadius: 0,
+            tension: 0,
+            fill: false
+          });
+        }
+
+        if (state.showSmooth) {
+          datasets.push({
+            label: `${label} smoothed (window=${state.windowSize})`,
+            data: smooth.map((y, i) => ({ x: state.rows[i].t, y })),
+            borderColor: color,
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0,
+            fill: false
+          });
+        }
+      });
+
+      return datasets;
+    }
+
+    function updateStats() {
+      const names = selectedSeriesNames();
+      const values = [];
+
+      names.forEach((name) => {
+        const series = seriesValues(name);
+        const visibleSeries = state.showSmooth ? centeredMovingAverage(series, state.windowSize) : series;
+        values.push(...visibleSeries);
+      });
+
+      if (values.length === 0) {
+        meanOut.textContent = "-";
+        stdOut.textContent = "-";
+        minOut.textContent = "-";
+        maxOut.textContent = "-";
+        return;
+      }
+
+      const mean = values.reduce((a, b) => a + b, 0) / values.length;
+      const variance = values.reduce((acc, v) => acc + ((v - mean) ** 2), 0) / values.length;
+      const std = Math.sqrt(variance);
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+
+      meanOut.textContent = mean.toFixed(4);
+      stdOut.textContent = std.toFixed(4);
+      minOut.textContent = min.toFixed(4);
+      maxOut.textContent = max.toFixed(4);
+    }
+
+    function updateChart() {
+      if (!state.chart) {
+        return;
+      }
+
+      state.chart.data.datasets = buildDatasets();
+      state.chart.update();
+      updateStats();
+
+      statusEl.textContent = `Loaded ${state.rows.length} rows | view: ${state.viewMode} | window: ${state.windowSize}`;
+    }
+
+    function initChart() {
+      const ctx = document.getElementById("chartCanvas").getContext("2d");
+      state.chart = new Chart(ctx, {
+        type: "line",
+        data: { datasets: [] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          parsing: false,
+          plugins: {
+            legend: {
+              labels: { color: "#d4deec" }
+            }
+          },
+          scales: {
+            x: {
+              type: "linear",
+              title: {
+                display: true,
+                text: "Time (s)",
+                color: "#d4deec"
+              },
+              ticks: { color: "#b5c3d8" },
+              grid: { color: "rgba(180, 194, 214, 0.12)" }
+            },
+            y: {
+              title: {
+                display: true,
+                text: "Acceleration (m/s^2)",
+                color: "#d4deec"
+              },
+              ticks: { color: "#b5c3d8" },
+              grid: { color: "rgba(180, 194, 214, 0.12)" }
+            }
+          }
+        }
+      });
+
+      updateChart();
+    }
+
+    function loadCsv() {
+      Papa.parse("accelerometer_raw.csv", {
+        download: true,
+        header: true,
+        dynamicTyping: true,
+        skipEmptyLines: true,
+        complete: (results) => {
+          const rows = results.data || [];
+          if (rows.length === 0) {
+            statusEl.textContent = "No rows parsed from CSV.";
+            return;
+          }
+
+          const t0 = new Date(rows[0].timestamp).getTime();
+          state.rows = rows.map((r) => ({
+            timestamp: r.timestamp,
+            accel_x: Number(r.accel_x),
+            accel_y: Number(r.accel_y),
+            accel_z: Number(r.accel_z),
+            t: (new Date(r.timestamp).getTime() - t0) / 1000
+          }));
+
+          initChart();
+        },
+        error: (err) => {
+          statusEl.textContent = `CSV load error: ${err.message}. Serve this folder via HTTP (not file://).`;
+        }
+      });
+    }
+
+    sliderEl.addEventListener("input", () => {
+      state.windowSize = Number(sliderEl.value);
+      valueEl.textContent = String(state.windowSize);
+      updateChart();
+    });
+
+    viewEl.addEventListener("change", () => {
+      state.viewMode = viewEl.value;
+      updateChart();
+    });
+
+    showRawEl.addEventListener("change", () => {
+      state.showRaw = showRawEl.checked;
+      updateChart();
+    });
+
+    showSmoothEl.addEventListener("change", () => {
+      state.showSmooth = showSmoothEl.checked;
+      updateChart();
+    });
+
+    loadCsv();
+  </script>
+</body>
+</html>

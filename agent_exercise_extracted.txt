@@ -1,0 +1,67 @@
+pages=8
+
+--- PAGE 1 ---
+
+Agentic Coding Exercise   In this exercise you'll learn to direct a coding agent to write real code for you. You'll work through two tasks that come up constantly in sensor systems: cleaning raw data, and building a dashboard to explore it. The agent writes the code. Your job is to tell it what you want, check that it did the right thing, and understand what it gave you.  We'll do this together in class. Follow along, and don't worry if you haven't written Python or JavaScript before.  Vibe vs. Instruct Throughout this exercise, you'll see two prompt options at each step: Vibe — a loose, natural-language request. You describe what you want without specifying tools or syntax. This is how most people start. Instruct — a specific, technical request. You name the libraries, functions, and parameters you want. This usually gives you better results on the first try. Try both at each step. Notice what Copilot gives you for each one. The difference is the whole point of this exercise. 
+GETTING STARTED You should already have VS Code with GitHub Copilot installed (your GitHub Student Pro account includes it). Before we write any code, let's make sure Python is working. Open the Copilot chat in VS Code and ask it:  Try this prompt: Check if Python 3 is installed on this machine. If it's not, tell me how to install it for my operating system.  Run whatever Copilot suggests. Verify by opening a terminal in VS Code and typing:  python --version  If you see a version number (3.x), you're good. If not, ask Copilot for help. Next, ask it to install the libraries you'll need for this lab:  
+
+[chars=1600]
+
+
+--- PAGE 2 ---
+
+Try this prompt: I need to work with CSV sensor data and make plots in Python. Install whatever libraries I'll need.  Create a new folder for this exercise. Put accelerometer_raw.csv in it. Open that folder in VS Code. You're ready. YOUR DATA The file accelerometer_raw.csv contains two minutes of phone accelerometer data, sampled at 50 Hz (6,000 rows). Four columns: timestamp, accel_x, accel_y, accel_z — all in m/s².  The data has sensor noise on every reading, some random outlier spikes (glitches), and three hidden events you should be able to find after cleaning.  
+✋ Before you start Quick question: the data is sampled at 50 Hz for 2 minutes. How many rows should there be? Write down your answer. (You'll check it in a minute.)   
+
+[chars=741]
+
+
+--- PAGE 3 ---
+
+PART 1: DATA CLEANING (PYTHON) In any sensor system, the raw data is noisy and needs processing before you can use it. In this part, you'll load the data, visualize the noise, apply smoothing, and find the events hidden in the signal. Create a new file called explore.py in your exercise folder. STEP 1: LOAD AND INSPECT Ask Copilot to load the CSV and show you basic statistics. Try both prompts:  Pick your style — try both and compare what Copilot gives you: Vibe: "Load this CSV and show me what's in it" Instruct: "Load accelerometer_raw.csv into a pandas DataFrame. Print the shape, the first 5 rows, and df.describe()."  Run the script. Did the vibe prompt give you the same output as the instruct prompt? Or did Copilot interpret it differently?  New to Python? If you've never seen pandas before, ask Copilot: "Explain what df.describe() does and what each row of the output means." Read the answer before moving on.  ✓ Check yourself Does the row count match your prediction from earlier (50 Hz × 120 seconds = 6,000)? Look at the mean row for accel_z. It should be around 9.8. Why? (Hint: gravity.) If it's wildly different, something went wrong. 
+STEP 2: PLOT THE RAW SIGNALS Ask Copilot to plot the three axes over time:  Pick your style — try both and compare what Copilot gives you: Vibe: "Plot this accelerometer data so I can see what's going on" Instruct: "Create a matplotlib figure with 3 subplots stacked vertically, one for each accelerometer axis (accel_x, accel_y, accel_z). Share the x-axis. Use the timestamp column for x. Label each subplot with the axis name."  
+
+[chars=1590]
+
+
+--- PAGE 4 ---
+
+Run both versions. How different are the results? Did the vibe prompt give you a single combined plot, or separate subplots? Which is easier to read?  New to Python? If the plotting code is confusing, ask Copilot: "Explain what fig, axes = plt.subplots(3, 1, sharex=True) does, line by line."  ✓ Check yourself Can you see the random spikes? There should be obvious outlier points that jump way above or below the signal. On the Z-axis, the signal should hover around 9.8 (gravity). Does it? 
+STEP 3: SMOOTH THE NOISE Raw sensor data is always noisy. A common first step is to apply a moving average (rolling mean) — it replaces each point with the average of its neighbors, which smooths out the noise.  Pick your style — try both and compare what Copilot gives you: Vibe: "Smooth out the noise in this data and show me the before and after" Instruct: "Apply a rolling mean with a window of 25 samples to each axis. Plot the raw data at alpha=0.3 and the smoothed data as a solid line on the same subplots."  Compare the two results. Did the vibe prompt pick the same smoothing method? The same window size? Did it know to overlay raw and smoothed, or did it show them separately?  New to Python? Ask Copilot: "What does df['accel_z'].rolling(window=25, center=True).mean() do? What does center=True change? What happens to the first and last 12 values?"  
+✋ Prediction checkpoint Before the next step: if you increase the window from 25 to 100, the line will get smoother — but what happens to sharp, short events in the data? Will they get preserved or blurred out? Write down your prediction. 
+STEP 4: EXPERIMENT WITH WINDOW SIZES Pick your style — try both and compare what Copilot gives you: Vibe: "Show me what happens when I smooth more vs less" 
+
+[chars=1754]
+
+
+--- PAGE 5 ---
+
+Instruct: "Create a comparison plot showing the Z-axis smoothed with window sizes 5, 25, 50, and 100. Use different colors and a legend."  Was your prediction right? Smaller windows keep more detail but also more noise. Bigger windows are cleaner but blur out real events.  ✓ Check yourself Look at the region around t = 30 seconds. With window=5, can you see a sharp spike? With window=100, is it still visible or has it been averaged away? In a real system, picking the wrong smoothing window means you miss events. 
+STEP 5: COMPUTE MAGNITUDE AND FIND EVENTS When all three axes are combined into a single magnitude signal — √(x² + y² + z²) — events become much easier to spot.  Pick your style — try both and compare what Copilot gives you: Vibe: "Combine the three axes into one signal and plot it" Instruct: "Compute the acceleration magnitude as sqrt(accel_x**2 + accel_y**2 + accel_z**2). Smooth it with window=25. Plot the smoothed magnitude over time."  
+✋ Prediction checkpoint The phone is mostly sitting still. The magnitude of a stationary accelerometer should be approximately equal to... what? Write down a number before you run the plot. (Hint: what force is always acting on it?)  Run it. The magnitude should hover around 9.81 m/s² (gravity), with three visible events. Look around t ≈ 30s, t ≈ 50–60s, and t ≈ 73–78s. For each one, describe what you think happened to the phone.  ✓ Verify your magnitude Pick any row from the CSV where the phone is sitting still (say, row 100). Look up the X, Y, Z values. Compute √(x² + y² + z²) by hand or with a calculator. Does your code's magnitude value match? If it doesn't, something is wrong with the formula.   
+
+[chars=1674]
+
+
+--- PAGE 6 ---
+
+PART 2: INTERACTIVE DASHBOARD (HTML/JS) In a real sensor system, you don't just make static plots once — you build a tool that lets people explore the data. In this part, you'll ask Copilot to build a browser-based dashboard with interactive smoothing controls. STEP 1: GET THE BASIC CHART WORKING Pick your style — try both and compare what Copilot gives you: Vibe: "Make me a web dashboard that shows this accelerometer data" Instruct: "Create a single HTML file that loads accelerometer_raw.csv using PapaParse (from CDN) and plots all three axes over time using Chart.js (from CDN). Dark background, colored lines for each axis, no point markers."  Open the HTML file in your browser. If the chart appears empty or the CSV doesn’t load, that’s a common browser security issue — browsers block file loading from local HTML. Ask Copilot: “The CSV isn’t loading when I open the HTML file directly. How do I fix this?” It will tell you to start a local server.  Compare the two results. Did the vibe prompt pick Chart.js, or something else entirely? Did it handle the CSV loading, or did it expect the data in a different format?  ✓ Check yourself Does the chart show the same spikes and events you saw in your Python plots? If the dashboard looks totally different from your Part 1 output, one of them is wrong. 
+STEP 2: ADD SMOOTHING CONTROLS Pick your style — try both and compare what Copilot gives you: Vibe: "Add a way to smooth the data and see the difference" Instruct: "Add a slider (range 1 to 100) that controls the moving average window size. When the slider moves, re-smooth all axes and update the chart. Show both raw (faint) and smoothed (solid) lines."  ✓ Functional check Set the slider to 1. The "smoothed" line should be identical to the raw line (a window of 1 means no smoothing). If it's not, the smoothing function has a bug. 
+
+[chars=1850]
+
+
+--- PAGE 7 ---
+
+Set the slider to 100. The line should be very smooth. Move it back to 25 — does it match what you saw in Part 1? 
+STEP 3: ADD AXIS SELECTOR AND MAGNITUDE Pick your style — try both and compare what Copilot gives you: Vibe: "Let me pick which axis to look at, and add the combined signal" Instruct: "Add a dropdown: X only, Y only, Z only, all three, or magnitude. Compute magnitude as sqrt(x^2 + y^2 + z^2). Update the chart when the selection changes."  ✓ Functional check Select "Magnitude" and set the slider to 25. You should see the same three events you found in Part 1 Step 5. If the events are missing or in different places, compare this to your Python plot — one of them is computing magnitude differently. 
+STEP 4: MAKE IT YOURS (BONUS) If you have time, pick one or more: • Highlight the three events with colored bands or markers • Add a stats panel (mean, std, min, max for the visible data) • Let the user toggle raw vs. smoothed view • Add event detection that marks spikes above a threshold   
+
+[chars=1011]
+
+
+--- PAGE 8 ---
+
+REFLECTION Write a few sentences for each.   1. Vibe vs. Instruct. Pick a step where you tried both prompts. What did Copilot give you for the vibe prompt vs. the instruct prompt? Was the vibe version usable as-is, or did it need fixing? When would you choose one style over the other?  2. Agent mistakes. Did Copilot produce anything that was wrong, confusing, or that didn't run? What happened, and how did you fix it? If everything worked perfectly, what did you do to verify that the output was actually correct? For example, look at the smoothing code Copilot wrote in Part 1. Find the line that does the rolling mean. What does each part of that line do? If someone changed center=True to center=False, what would happen to the output?  WHAT TO SUBMIT Submit the following: Item Details Screenshots Your Python plots and your dashboard running in the browser.  Reflection Your answers to the six reflection questions above.    
+
+[chars=933]
